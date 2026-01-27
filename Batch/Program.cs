@@ -4,126 +4,147 @@ using static System.Net.WebRequestMethods;
 using Renci.SshNet;
 using System;
 using System.IO;
-
-using log4net;
+using Batch.Common;
+//using Batch.Data;
 [assembly: log4net.Config.XmlConfigurator(ConfigFile = "log4net.config", Watch = true)]
 
 
 internal class Program
-{
-    static string server = "10.12.200.42";
-    static string user = "sftpuser";
-    static string keyPath = @"C:\Users\hukur\.ssh\id_ed25519";
-    static string passphrase = "ncc";
-   
+{   
+    private const string SndDir =@"D:\SystemA\snd";// 送信フォルダ
+    private const string RcvDir = @"D:\SystemA\rcv";// 受信フォルダ
+    private const string ArcDir = @"D:\SystemA\rcv\archive"; // 処理済み受信フォルダ
+    private const string ErrorDir = @"D:\SystemA\rcv\error";    // エラーファイルフォルダ
 
-    // 画像のディレクトリ構造に基づいたパス設定
-    static string rootDir = @"D:\SystemA";
-    static string logDir = Path.Combine(rootDir, "log");
-
-    // 送信関連
-    static string sndDir = Path.Combine(rootDir, "snd");
-    static string sndArchiveDir = Path.Combine(sndDir, "archive"); // 送信済みフォルダ
-
-    // 受信関連
-    static string rcvDir = Path.Combine(rootDir, "rcv");
-    static string rcvArchiveDir = Path.Combine(rcvDir, "archive"); // 受信済みフォルダ
-    static string rcvErrorDir = Path.Combine(rcvDir, "error");     // エラーファイルフォルダ
-
-    /// <summary>
-    /// ログ出力
-    /// </summary>
-    static public ILog logger = LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().Name);
+    
+    
 
 
 
     private static void Main(string[] args)
     {
-        string filePath = @"D:\SystemA\rcv\0000000120260115093000";
-        /// <summary>
-        /// バイナリファイルの中身をカンマ区切りで出力する
-        ///</summary>
-        using (FileStream stream = new FileStream(filePath, FileMode.Open, FileAccess.Read))
-        {
-            using (BinaryReader reader = new BinaryReader(stream))
-            {
-                try
-                {
-
-
-                    int count = 0;
-                    byte[] record = new byte[20];
-
-                    while (reader.Read(record, 0, 20) > 0)
-                    {
-                        count++;
-
-                        string col1 = BitConverter.ToString(record, 0, 4).Replace("-", "");
-                        Console.Write($"{col1},");
-
-                        string col2 = BitConverter.ToString(record, 4, 2).Replace("-", "");
-                        Console.Write($"{col2},");
-
-                        string col3 = BitConverter.ToString(record, 6, 4).Replace("-", "");
-                        Console.Write($"{col3},");
-
-                        string col4Hex = BitConverter.ToString(record, 10, 4).Replace("-", "");
-                        int col4Int = Convert.ToInt32(col4Hex, 16);
-                        Console.Write($"{col4Int},");
-
-                        string col5Hex = BitConverter.ToString(record, 14, 4).Replace("-", "");
-                        int col5Int = Convert.ToInt32(col5Hex, 16);
-                        Console.Write($"{col5Int},");
-
-                        string col6Hex = BitConverter.ToString(record, 18, 2).Replace("-", "");
-                        int col6Int = Convert.ToInt32(col6Hex, 16);
-                        Console.WriteLine($"{col6Int}");
-                    }
-                }
-                catch (Exception ex)
-                {
-
-                    return;
-                }
-            }
-        }
-
-
-
-
-        // 引数チェック
-        if (args.Length < 3) { Environment.Exit(1); }
-
-        string category = args[0]; // 1:店舗売上データ送信, 2:商品マスタ受信
-        string start = args[1];
-        string end = args[2];
+        //log4netの初期化
+        log4net.Config.XmlConfigurator.Configure(new System.IO.FileInfo("log4net.config"));
 
         try
         {
-            if (category == "1")
+            //パラメーターチェック
+            if (args.Length == 0)
             {
-                ExecuteTransmission();
+                Log.WriteLog("処理区分のパラメータが設定されていません");
+                Environment.Exit(1);
             }
-            else if (category == "2")
+
+            string filePath = @"D:\SystemA\rcv\0000000120260115093000";
+            /// <summary>
+            /// バイナリファイルの中身をカンマ区切りで出力する
+            ///</summary>
+            using (FileStream stream = new FileStream(filePath, FileMode.Open, FileAccess.Read))
             {
-                ExecuteReception();
+                using (BinaryReader reader = new BinaryReader(stream))
+                {
+                    try
+                    {
+
+
+                        int count = 0;
+                        byte[] record = new byte[20];
+
+                        while (reader.Read(record, 0, 20) > 0)
+                        {
+                            count++;
+
+                            string col1 = BitConverter.ToString(record, 0, 4).Replace("-", "");
+                            Console.Write($"{col1},");
+
+                            string col2 = BitConverter.ToString(record, 4, 2).Replace("-", "");
+                            Console.Write($"{col2},");
+
+                            string col3 = BitConverter.ToString(record, 6, 4).Replace("-", "");
+                            Console.Write($"{col3},");
+
+                            string col4Hex = BitConverter.ToString(record, 10, 4).Replace("-", "");
+                            int col4Int = Convert.ToInt32(col4Hex, 16);
+                            Console.Write($"{col4Int},");
+
+                            string col5Hex = BitConverter.ToString(record, 14, 4).Replace("-", "");
+                            int col5Int = Convert.ToInt32(col5Hex, 16);
+                            Console.Write($"{col5Int},");
+
+                            string col6Hex = BitConverter.ToString(record, 18, 2).Replace("-", "");
+                            int col6Int = Convert.ToInt32(col6Hex, 16);
+                            Console.WriteLine($"{col6Int}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+
+                        return;
+                    }
+                }
             }
-            Environment.Exit(0);
+
+            ///<summary>
+            /// 処理区分
+            /// 1:店舗売上データ送信, 2:商品マスタ受信
+            /// </summary>
+            string mode = args[0];
+            switch (mode)
+            {
+                case "1";
+                    //パラメータチェック
+                    if (args.Length != 3)
+                    {
+                        Log.WriteLog("開始年月と終了弦月のパラメータが設定されていません");
+                    }
+
+                    //パラメータ妥当性チェック
+                    DateTime start = DateTime.MinValue;
+                    DateTime end = DateTime.MinValue;
+
+                    if (DateTime.TryParseExact(args[1], "yyyyMM", null, System.Globalization.DateTimeStyles.None, out start) == false ||
+                        DateTime.TryParseExact(args[2], "yyyyMM", null, System.Globalization.DateTimeStyles.None, out end) == false)
+                    {
+                        Log.WriteLog("開始年月の形式が不正です");
+                        Environment.Exit(1);
+                    }
+
+                    //相関チェック
+                    if (start > end)
+                    {
+                        Log.WriteLog($"開始年月が終了年月を超えています。({args[1]}{args[2]}");
+                        Environment.Exit(1);
+                    }
+
+
+                    //店舗売上データ送信バッチ起動
+                    SendStoreSales(start, end);
+
+                    break;
+
+                case "2":
+                    //商品マスタ受信バッチ起動
+                    ReceiveProductMaster();
+
+                    break;
+
+            }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // 例外発生時は異常終了
-            Environment.Exit(1);
+            Log.WriteLog({ex.ToString});
+            Enviroment.Exit(1);
         }
+    }//Main
 
 
-        
-    }
 
     //店舗売上データ送信
-    private static void ExecuteTransmission()
+    private static void SendStoreSales(DateTime _Start, DateTime _End)
     {
-        var keyFile = new PrivateKeyFile(keyPath, passphrase);
+        //各クラスのインスタンス作成
+        DBUtil db = new DBUtil();
+        
         using (var sftp = new SftpClient(server, user, keyFile))
         {
             sftp.Connect();
@@ -156,7 +177,7 @@ internal class Program
     }
 
     //商品マスタ受信
-    private static void ExecuteReception()
+    private static void ReceiveProductMaster()
     {
         var keyFile = new PrivateKeyFile(keyPath, passphrase);
         using (var sftp = new SftpClient(server, user, keyFile))

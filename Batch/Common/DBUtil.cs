@@ -4,6 +4,8 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Configuration;
+using Microsoft.Data.SqlClient;
+using System.IO.Pipes;
 
 namespace Batch.Common
 {
@@ -24,6 +26,224 @@ namespace Batch.Common
             DBPass = ConfigurationManager.AppSettings["DB_PASS"];
             DBName = ConfigurationManager.AppSettings["DB_NAME"];
             DBName = ConfigurationManager.AppSettings["DB_SCHEMA"];
+
+            //接続文字列の設定
+            ConnectionString = $"Data Source={DBServer};Initial Catalog={DBName};User ID={DBUser};Password={DBPass};";
+        }
+
+
+        ///<summary>
+        ///商品マスタ登録
+        /// </summary>
+        public void Insert_product_master(List<ProductMasterFile> _RegistData)
+        {
+            try
+            {
+                DateTime now = DateTime.Now;
+
+                using (var connection = new SqlConnection(ConnectionString))
+                {
+                    connection.Open();
+
+                    using (SqlTransaction transaction = connection.BeginTransaction())
+                    {
+                        foreach (ProductMasterFile data in _RegistData)
+                        {
+                            //SQL作成
+                            StringBuilder sql = new StringBuilder();
+                            /////自分で作成したテーブル名に変更済
+                            sql.Append("INSERT INTO ");
+                            sql.Append($"   {DBSchema}.product_master ");
+                            sql.Append("VALUES ( ");
+                            sql.Append($"   @item_code,");
+                            sql.Append("    @regist_date,");
+                            sql.Append($"   @item_category,");
+                            sql.Append($"   @item_number,");
+                            sql.Append($"   @sale_price,");
+                            sql.Append($"   @purchase_price,");
+                            sql.Append($"   @sale_flg");
+                            sql.Append(")");
+
+                            using (var command = new SqlCommand(sql.ToString(), connection, transaction))
+                            {
+                                //パラメータ設定
+                                command.Parameters.AddWithValue("@item_code", data.ItemCode);
+                                command.Parameters.AddWithValue("@reg_date", now);
+                                command.Parameters.AddWithValue("@category_id", data.ItemCode.Substring(0, 3));
+                                command.Parameters.AddWithValue("@item_no", data.ItemCode.Substring(3, 5));
+                                command.Parameters.AddWithValue("@sale_unit", data.SaleUnit);
+                                command.Parameters.AddWithValue("@purchase_unit", data.PurchaseUnit);
+                                command.Parameters.AddWithValue("@sale_flg", data.SaleFlg);
+
+                                //SQL実行
+                                command.ExecuteNonQuery();
+                            }
+                        }
+
+                        //トランザクションをコミット
+                        transaction.Commit();
+                    }
+                }
+
+            }
+            catch (Exception ex)
+            {
+                throw;
+            }
+        }
+
+
+
+        ///<summary>
+        ///店舗売上データ取得
+        /// </summary>
+        public List<SalesFile> Select_Sales(DateTime _TargetDate)
+        {
+            List<SalesFile> rtnData = new List<SalesFile>();
+            try
+            {
+                using (var connection = new SqlConnection(ConnectionString))
+                {
+                    connection.Open();
+
+                    //SQL作成
+                    StringBuilder sql = new StringBuilder();
+                    sql.Append("SELECT ");
+                    sql.Append("    item_code, ");
+                    sql.Append("    sale_unit, ");
+                    sql.Append("    SUM(quantity) AS total_quantity, ");
+                    sql.Append("    SUM(discount) AS total_discount ");
+                    sql.Append("FROM ");
+                    sql.Append($"   {DBSchema}.sales_detail ");
+                    sql.Append("WHERE ");
+                    sql.Append("    sale_date >= @start ");
+                    sql.Append("AND ");
+                    sql.Append("    sale_date < @end ");
+                    sql.Append("GROUP BY ");
+                    sql.Append("    item_code, sale_unit ");
+                    sql.Append("ORDER BY ");
+                    sql.Append("    item_code ASC");
+
+                    //店舗コード
+                    string shopCode = ConfigurationManager.AppSettings["SHOP_CODE"];
+
+                    using (var command = new SqlCommand(sql.ToString(), connection))
+                    {
+                        //パラメータ設定
+                        command.Parameters.AddWithValue("@sales_date", start);
+                        command.Parameters.AddWithValue("@store_code", end);
+
+
+                        using (var reader = command.ExecuteReader())
+                        {
+                            while (reader.Read() != false)
+                            {
+                                rtnData.Add(
+                                   new SalesFile(
+                                           shopCode,
+                                           _Target.ToString("yyyyMM"),
+                                           reader["item_code"].ToString(),
+                                           int.Parse(reader["sale_unit"].ToString()),
+                                           int.Parse(reader["total_quantity"].ToString()),
+                                           int.Parse(reader["total_discount"].ToString())
+                                       )
+                               );
+                            }
+                        }
+                    }
+                }
+                return rtnData;
+            }
+            catch (Exception ex)
+            {
+                throw;
+            }
+        }
+
+
+        ///<summary>
+        ///送受信データ登録
+        ///</summary>
+        private void Insert_Transmission(TransmissionTable _RegistData)
+        {
+            try
+            {
+                using (var connection = new SqlConnection(ConnectionString))
+                {
+
+                    connection.Open();
+
+                    //SQL作成
+                    StringBuilder sql = new StringBuilder();
+                    sql.Append("INSERT INTO ");
+                    sql.Append($"   {DBSchema}.transmission ");
+                    sql.Append("VALUES ( ");
+                    sql.Append($"   @processed_at,");
+                    sql.Append("    @category,");
+                    sql.Append($"   @file_name,");
+                    sql.Append($"   @status,");
+                    sql.Append($"   @output_message");
+                    sql.Append(")");
+
+                    using (var command = new SqlCommand(sql.ToString(), connection))
+                    {
+                        //パラメータ設定
+                        command.Parameters.AddWithValue("@processed_at", _RegistData.ProcessedAt);
+                        command.Parameters.AddWithValue("@category", _RegistData.Category);
+                        command.Parameters.AddWithValue("@file_name", _RegistData.FileName);
+                        command.Parameters.AddWithValue("@status", _RegistData.Status);
+                        command.Parameters.AddWithValue("@output_message", _RegistData.OutputMessage);
+
+                        //SQL実行
+                        command.ExecuteNonQuery();
+                    }
+                }
+
+            }
+            catch (Exception ex)
+            {
+                throw;
+            }
+        }
+
+
+        ///<summary>
+        ///送受信データ更新
+        ///</summary>
+        public void Update_Transmission(string _FileName)
+        {
+            try
+            {
+                using (var connection = new SqlConnection(ConnectionString))
+                {
+                    connection.Open();
+
+                    //SQL作成
+                    StringBuilder sql = new StringBuilder();
+                    sql.Append("UPDATE ");
+                    sql.Append($"   {DBSchema}.transmission ");
+                    sql.Append("SET ");
+                    sql.Append($"   status　= @status,");
+                    sql.Append("    output_message = @output_message ");
+                    sql.Append($"WHERE ");
+                    sql.Append($"   file_name = @file_name");
+
+                    using (var command = new SqlCommand(sql.ToString(), connection))
+                    {
+                        //パラメータ設定
+                        command.Parameters.AddWithValue("@status", Status.Processed);
+                        command.Parameters.AddWithValue("@output_message", string.Empty);
+                        command.Parameters.AddWithValue("@file_name", _FileName);
+
+                        //SQL実行
+                        command.ExecuteNonQuery();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                throw;
+            }
         }
     }
 }
